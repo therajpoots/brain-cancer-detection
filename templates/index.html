@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LGG Glioma Medical AI Sandbox</title>
+    <!-- Google Fonts Outfit, Inter, and JetBrains Mono for data -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="light-theme">
+    <!-- Smooth Animated Background Blobs -->
+    <div class="background-glows">
+        <div class="glow-1"></div>
+        <div class="glow-2"></div>
+        <div class="glow-3"></div>
+    </div>
+    
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header glass 3d-card">
+            <div class="header-main">
+                <div class="brand">
+                    <div class="logo"><i class="fa-solid fa-brain"></i></div>
+                    <div class="brand-text">
+                        <h1>LGG-MRI Cancer Diagnostic Dashboard</h1>
+                        <p>RCST Bio-Medical Oncology AI Pipeline Validation Support</p>
+                    </div>
+                </div>
+                <!-- Navigation Tabs -->
+                <nav class="navigation-tabs">
+                    <button class="tab-btn active" data-tab="scanner-view"><i class="fa-solid fa-microscope"></i> MRI Scanner</button>
+                    <button class="tab-btn" data-tab="audit-view"><i class="fa-solid fa-chart-bar"></i> Performance Audit</button>
+                    <button class="tab-btn" data-tab="report-view"><i class="fa-solid fa-file-medical"></i> Oncology Report</button>
+                </nav>
+                <div class="header-actions">
+                    <span class="badge model-status {{ 'status-active' if models_loaded else 'status-error' }}">
+                        <i class="fa-solid {{ 'fa-circle-check' if models_loaded else 'fa-circle-exclamation' }}"></i>
+                        {{ 'Models Loaded' if models_loaded else 'Models Missing - Train first' }}
+                    </span>
+                    <button id="theme-toggle" class="theme-btn glass-btn" aria-label="Toggle Theme">
+                        <i class="fa-solid fa-moon"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Tab 1: MRI Scanner & Diagnostics Hub -->
+        <div id="scanner-view" class="tab-content active-view">
+            <div class="app-main">
+                <!-- Left Panel: Controls & Sample Browser -->
+                <aside class="control-panel glass 3d-card">
+                    <div class="panel-section">
+                        <h2><i class="fa-solid fa-sliders"></i> Diagnostic Scanner</h2>
+                        <p class="section-desc">Select a pre-loaded test case from the sample browser or upload a custom MRI slice (FLAIR format) to perform segmentation and classification.</p>
+                    </div>
+
+                    <!-- Built-in Sample Browser Grid -->
+                    <div class="form-group">
+                        <label class="input-label"><i class="fa-solid fa-folder-open"></i> Browse Clinical Test Cases</label>
+                        <div class="sample-grid" id="sample-browser-grid">
+                            <!-- Populated dynamically -->
+                            <div class="sample-loading"><i class="fa-solid fa-spinner fa-spin"></i> Loading test cases...</div>
+                        </div>
+                    </div>
+
+                    <form id="upload-form" enctype="multipart/form-data">
+                        <div class="form-group">
+                            <label class="input-label"><i class="fa-solid fa-file-image"></i> Or Upload Custom Slice <span class="required">*</span></label>
+                            <div class="dropzone" id="mri-dropzone">
+                                <input type="file" id="mri-file" name="image" accept=".tif,.png,.jpg,.jpeg">
+                                <div class="dropzone-content">
+                                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                                    <p class="dropzone-title">Drag & drop slice file</p>
+                                    <p class="dropzone-sub">Supports TIF, PNG, JPG (128x128 resolution)</p>
+                                </div>
+                                <div class="file-preview" id="mri-preview"></div>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="input-label"><i class="fa-solid fa-mask"></i> Upload Ground Truth Mask <span class="optional">(Optional)</span></label>
+                            <div class="dropzone" id="mask-dropzone">
+                                <input type="file" id="mask-file" name="mask" accept=".tif,.png,.jpg,.jpeg">
+                                <div class="dropzone-content">
+                                    <i class="fa-solid fa-file-medical-flag"></i>
+                                    <p class="dropzone-title">Drag & drop tumor mask</p>
+                                    <p class="dropzone-sub">Computes Dice overlap coefficient</p>
+                                </div>
+                                <div class="file-preview" id="mask-preview"></div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="submit-btn" id="analyze-btn" {{ 'disabled' if not models_loaded }}>
+                            <span class="btn-text"><i class="fa-solid fa-stethoscope"></i> Execute AI Diagnostics</span>
+                            <div class="btn-loader hidden"><i class="fa-solid fa-spinner fa-spin"></i> Seg-Classification Running...</div>
+                        </button>
+                    </form>
+                </aside>
+
+                <!-- Right Panel: Scanner Output Visualization -->
+                <section class="results-panel glass 3d-card">
+                    <div class="empty-state" id="empty-results">
+                        <div class="empty-icon"><i class="fa-solid fa-radar"></i></div>
+                        <h3>Awaiting Medical Scan</h3>
+                        <p>Select a clinical slice from the browse menu or upload a new scanner file on the left panel to execute explainability and diagnostics overlays.</p>
+                    </div>
+
+                    <div class="results-content hidden" id="results-dashboard">
+                        <!-- Key Clinical Diagnostics Cards -->
+                        <div class="metrics-row">
+                            <div class="metric-card glass 3d-tilt" id="card-prediction">
+                                <span class="metric-title">Cancer Status</span>
+                                <span class="metric-value" id="res-prediction">Analyzing...</span>
+                                <div class="progress-bar-container">
+                                    <div class="progress-bar" id="res-prob-bar"></div>
+                                </div>
+                                <span class="metric-sub" id="res-probability">Probability: --</span>
+                            </div>
+
+                            <div class="metric-card glass 3d-tilt" id="card-tumor-area">
+                                <span class="metric-title">Calculated Tumor Area</span>
+                                <span class="metric-value font-mono" id="res-tumor-area">0.00 cm²</span>
+                                <span class="metric-sub" id="res-tumor-pixels">0 positive pixels</span>
+                            </div>
+
+                            <div class="metric-card glass 3d-tilt" id="card-dice">
+                                <span class="metric-title">Segmentation Dice</span>
+                                <span class="metric-value" id="res-dice-val">N/A</span>
+                                <span class="metric-sub">Slice Overlap Index</span>
+                            </div>
+                        </div>
+
+                        <!-- 4-Pane Visual Grid with Hover Scan Effects -->
+                        <div class="visual-grid">
+                            <div class="visual-card glass 3d-tilt">
+                                <div class="card-header">
+                                    <h3>Original MRI (FLAIR)</h3>
+                                    <span class="badge badge-nature">Input</span>
+                                </div>
+                                <div class="card-body img-container">
+                                    <img id="img-original" src="" alt="Original MRI">
+                                </div>
+                            </div>
+
+                            <div class="visual-card glass 3d-tilt">
+                                <div class="card-header">
+                                    <h3>U-Net Segmentation</h3>
+                                    <span class="badge badge-nature">Mask Overlay</span>
+                                </div>
+                                <div class="card-body img-container scan-active">
+                                    <div class="laser-scanner"></div>
+                                    <img id="img-overlay" src="" alt="Mask Overlay">
+                                </div>
+                            </div>
+
+                            <div class="visual-card glass 3d-tilt">
+                                <div class="card-header">
+                                    <h3>Isolated Tumor Cutout</h3>
+                                    <span class="badge badge-nature">Model B Input</span>
+                                </div>
+                                <div class="card-body img-container">
+                                    <img id="img-cutout" src="" alt="Tumor Cutout">
+                                </div>
+                            </div>
+
+                            <div class="visual-card glass 3d-tilt">
+                                <div class="card-header">
+                                    <h3>XAI Grad-CAM++</h3>
+                                    <span class="badge badge-xai">Feature Saliency</span>
+                                </div>
+                                <div class="card-body img-container">
+                                    <img id="img-xai" src="" alt="Grad-CAM++">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Shortcut to Oncology Report Tab -->
+                        <div class="report-box glass">
+                            <div class="report-info">
+                                <h4><i class="fa-solid fa-file-shield"></i> oncologist Clinical Report Compilation</h4>
+                                <p>Oncology analysis is loaded. Switch to the <b>Oncology Report</b> tab to request clinical narratives from DeepSeek and generate official audit PDFs.</p>
+                            </div>
+                            <button class="nav-to-report-btn" onclick="document.querySelector('[data-tab=report-view]').click()">
+                                Go to Clinical Report <i class="fa-solid fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- Tab 2: System Performance & Statistical Validation Audit -->
+        <div id="audit-view" class="tab-content">
+            <!-- Summary Stats Table & Audit Overview -->
+            <div class="performance-audit-row">
+                <div class="stats-summary-card glass 3d-card">
+                    <h2><i class="fa-solid fa-square-poll-vertical"></i> Statistical Performance Audit</h2>
+                    <p class="section-desc">Paired statistical audits verify whether isolating U-Net tumor cutouts (System B) provides statistically significant diagnostic accuracy improvements over raw images (System A).</p>
+                    
+                    <div class="stats-table-wrapper">
+                        <table class="audit-table">
+                            <thead>
+                                <tr>
+                                    <th>Metric</th>
+                                    <th>System A (Raw Image)</th>
+                                    <th>System B (Cutout)</th>
+                                    <th>P-Value / Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Test Diagnostic Accuracy</td>
+                                    <td class="font-mono">79.4393%</td>
+                                    <td class="font-mono highlight-cell">94.3925%</td>
+                                    <td>Difference: <b>+14.9533%</b></td>
+                                </tr>
+                                <tr>
+                                    <td>95% Confidence Interval (CI)</td>
+                                    <td class="font-mono">[0.7589, 0.8299]</td>
+                                    <td class="font-mono highlight-cell">[0.9234, 0.9626]</td>
+                                    <td>Bootstrap n=1000</td>
+                                </tr>
+                                <tr>
+                                    <td>McNemar's Sign Test</td>
+                                    <td colspan="2">Concordance: B/Incorrect, A/Correct = 10 | B/Correct, A/Incorrect = 90</td>
+                                    <td>p-value = <b>0.000000</b> <span class="badge badge-nature">Sig</span></td>
+                                </tr>
+                                <tr>
+                                    <td>Paired t-test (Accuracy Diff)</td>
+                                    <td colspan="2">t-statistic = 8.5182</td>
+                                    <td>p-value = <b>0.000000</b> <span class="badge badge-nature">Sig</span></td>
+                                </tr>
+                                <tr>
+                                    <td>ANOVA Choice Effect</td>
+                                    <td colspan="2">System design impact on accuracy</td>
+                                    <td>p-value = <b>0.000000</b> <span class="badge badge-nature">Sig</span></td>
+                                </tr>
+                                <tr>
+                                    <td>ANOVA Clinical Confounders</td>
+                                    <td colspan="2">Neoplasm Grade (p=0.2350) | Gender (p=0.0511)</td>
+                                    <td><span class="badge badge-xai">Audit Pass</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="audit-conclusion glass">
+                        <h4><i class="fa-solid fa-circle-check"></i> Statistically Validated Conclusion</h4>
+                        <p>Both paired parameter significance tests (McNemar's sign test and paired t-test) show p-values of <b>0.000000</b>, demonstrating that U-Net tumor cutout segmentation (System B) yields a highly significant accuracy increase. Two-way ANOVA analysis confirms that clinical demographic parameters (grade and gender) have no significant interaction with diagnostic accuracy, verifying pipeline objectivity.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Plots Grid -->
+            <div class="audit-plots-grid">
+                <div class="plot-card glass 3d-tilt">
+                    <div class="plot-header">
+                        <h3>U-Net Segmentation Convergence Curves</h3>
+                        <p>Train/Val BCE-Dice loss history and overlap coefficient over 15 epochs.</p>
+                    </div>
+                    <div class="plot-body">
+                        <img src="/plots/unet_training_history.png" alt="U-Net Training history">
+                    </div>
+                </div>
+
+                <div class="plot-card glass 3d-tilt">
+                    <div class="plot-header">
+                        <h3>Classifiers Training Progress</h3>
+                        <p>Val loss and accuracy comparison between System A and System B.</p>
+                    </div>
+                    <div class="plot-body">
+                        <img src="/plots/classifiers_training_history.png" alt="Classifiers training history">
+                    </div>
+                </div>
+
+                <div class="plot-card glass 3d-tilt">
+                    <div class="plot-header">
+                        <h3>Hold-Out Test Confusion Matrices</h3>
+                        <p>Errors profiling displaying True/False Negative and Positive ratios.</p>
+                    </div>
+                    <div class="plot-body">
+                        <img src="/plots/classifiers_confusion_matrices.png" alt="Confusion Matrices">
+                    </div>
+                </div>
+
+                <div class="plot-card glass 3d-tilt">
+                    <div class="plot-header">
+                        <h3>ANOVA Interaction Profile</h3>
+                        <p>Mean classification accuracy across neoplasm histologic grade.</p>
+                    </div>
+                    <div class="plot-body">
+                        <img src="/plots/anova_grade_interaction.png" alt="ANOVA Grade interactions">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab 3: Oncologist Clinical Report & LLM compiler -->
+        <div id="report-view" class="tab-content">
+            <div class="report-layout">
+                <!-- Left Details: Case Variables -->
+                <div class="report-variables glass 3d-card">
+                    <h2><i class="fa-solid fa-file-invoice"></i> Case Details</h2>
+                    <p class="section-desc">Active diagnostic variables populated from the MRI scanner. Compile these clinical figures into a narrative oncology report.</p>
+                    
+                    <ul class="variables-list">
+                        <li>
+                            <span class="var-name">Diagnosis</span>
+                            <span class="var-val badge status-active" id="report-var-pred">No Scan Run</span>
+                        </li>
+                        <li>
+                            <span class="var-name">Tumor Area</span>
+                            <span class="var-val font-mono" id="report-var-area">0.00 cm²</span>
+                        </li>
+                        <li>
+                            <span class="var-name">Predicted Probability</span>
+                            <span class="var-val font-mono" id="report-var-prob">--%</span>
+                        </li>
+                        <li>
+                            <span class="var-name">U-Net Overlap Index</span>
+                            <span class="var-val font-mono" id="report-var-dice">--%</span>
+                        </li>
+                        <li>
+                            <span class="var-name">XAI Saliency Audit</span>
+                            <span class="var-val" id="report-var-xai">ROI Locked</span>
+                        </li>
+                    </ul>
+
+                    <button class="compile-btn" id="btn-compile-report">
+                        <span class="btn-text"><i class="fa-solid fa-gears"></i> Compile DeepSeek Oncology Report</span>
+                        <div class="btn-loader hidden"><i class="fa-solid fa-spinner fa-spin"></i> Requesting Clinical LLM...</div>
+                    </button>
+                    
+                    <a href="/generate_pdf" class="pdf-download-btn disabled-btn" id="btn-download-pdf">
+                        <i class="fa-solid fa-file-pdf"></i> Download Official Audit PDF
+                    </a>
+                </div>
+
+                <!-- Right Details: Generated Narrative Text -->
+                <div class="report-text-card glass 3d-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-feather-pointed"></i> Clinical Oncology Narrative</h2>
+                        <span class="badge badge-xai font-mono">DeepSeek LLM</span>
+                    </div>
+                    <div class="card-body">
+                        <!-- Empty / Loading States -->
+                        <div class="report-empty" id="report-empty-prompt">
+                            <i class="fa-solid fa-robot"></i>
+                            <h3>Report Narrative Awaiting Compilation</h3>
+                            <p>Verify details, run predictions on the MRI Scanner tab, and click <b>Compile DeepSeek Oncology Report</b> to synthesize oncologist notes.</p>
+                        </div>
+                        
+                        <!-- Real-time Markdown Content Display -->
+                        <div class="report-narrative-content hidden" id="report-narrative-display">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <p>&copy; 2026 Riphah College of Science & Technology | Bio-Medical Engineering & Oncology AI Sandbox. Academic Clinical Audit.</p>
+        </footer>
+    </div>
+    
+    <!-- Image Zoom Modal -->
+    <div id="image-modal" class="modal">
+        <span class="close-modal">&times;</span>
+        <img class="modal-content" id="modal-img" alt="Zoomed View">
+        <div id="modal-caption"></div>
+    </div>
+
+    <!-- Script Hook -->
+    <script src="/static/script.js"></script>
+</body>
+</html>

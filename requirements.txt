@@ -1,0 +1,12 @@
+flask
+torch
+numpy
+opencv-python
+pandas
+matplotlib
+scikit-learn
+statsmodels
+reportlab
+requests
+scipy
+tqdm
